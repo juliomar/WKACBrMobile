@@ -42,20 +42,24 @@ type
     rectPedido: TRectangle;
     rectAtualizar: TRectangle;
     RectConfigurar: TRectangle;
-    FrameConfiguracao1: TFrameConfiguracao;
     TabAtualizacao: TTabItem;
-    FrameAtualizar1: TFrameAtualizar;
     FramePedido1: TFramePedido;
     ActionList1: TActionList;
     ChangeTabAction1: TChangeTabAction;
     ActionList2: TActionList;
     ChangeTabAction2: TChangeTabAction;
     MultiView1: TMultiView;
-    Label3: TLabel;
     BtnVoltar: TSpeedButton;
     BtnConfirmar: TSpeedButton;
     StyleBook1: TStyleBook;
+    FrameAtualizar1: TFrameAtualizar;
+    Layout1: TLayout;
+    Layout3: TLayout;
     BtnRequisitarPermissoes: TButton;
+    FrameAtualizar2: TFrameAtualizar;
+    Label3: TLabel;
+    Label6: TLabel;
+    FrameConfiguracao1: TFrameConfiguracao;
     procedure BtnVoltarClick(Sender: TObject);
     procedure BtnConfirmarClick(Sender: TObject);
     procedure TbcPrincipalChange(Sender: TObject);
@@ -66,9 +70,12 @@ type
     procedure rectAtualizarClick(Sender: TObject);
     procedure RectConfigurarClick(Sender: TObject);
     procedure BtnRequisitarPermissoesClick(Sender: TObject);
+    {$IFDEF ANDROID}
     procedure OnRequestPermissions(Sender: TObject; const APermissions: TArray<string>;
       const AGrantResults: TArray<TPermissionStatus>);
+    {$ENDIF}
   private
+    procedure GoTab(ATab: TTabItem);
     { Private declarations }
   public
     { Public declarations }
@@ -83,6 +90,12 @@ implementation
 
 uses
   DPrincipal;
+
+procedure TForm1.GoTab(ATab: TTabItem);
+begin
+  ChangeTabAction1.Tab := ATab;
+  ChangeTabAction1.Execute;
+end;
 
 procedure TForm1.TbcPrincipalChange(Sender: TObject);
 begin
@@ -106,6 +119,20 @@ begin
   end;
 end;
 
+procedure TForm1.BtnRequisitarPermissoesClick(Sender: TObject);
+begin
+{$IFDEF ANDROID}
+  PermissionsService.RequestPermissions(
+    [
+      JStringToString(TJManifest_permission.JavaClass.READ_EXTERNAL_STORAGE),
+      JStringToString(TJManifest_permission.JavaClass.WRITE_EXTERNAL_STORAGE)
+    ],
+    OnRequestPermissions
+  );
+{$ENDIF}
+end;
+
+{$IFDEF ANDROID}
 procedure TForm1.OnRequestPermissions(Sender: TObject; const APermissions: TArray<string>;
   const AGrantResults: TArray<TPermissionStatus>);
 begin
@@ -118,22 +145,11 @@ begin
   else
     ShowMessage('Sem acesso a memória você tera problema ao finalizar o pedido!');
 end;
-
-procedure TForm1.BtnRequisitarPermissoesClick(Sender: TObject);
-begin
-  PermissionsService.RequestPermissions(
-    [
-      JStringToString(TJManifest_permission.JavaClass.READ_EXTERNAL_STORAGE),
-      JStringToString(TJManifest_permission.JavaClass.WRITE_EXTERNAL_STORAGE)
-    ],
-    OnRequestPermissions
-  );
-end;
+{$ENDIF}
 
 procedure TForm1.BtnVoltarClick(Sender: TObject);
 begin
-  ChangeTabAction1.Tab := TabMenu;
-  ChangeTabAction1.Execute;
+  GoTab(TabMenu);
 end;
 
 procedure TForm1.FormKeyDown(Sender: TObject; var Key: Word; var KeyChar: Char;
@@ -157,22 +173,18 @@ end;
 
 procedure TForm1.rectAtualizarClick(Sender: TObject);
 begin
-  ChangeTabAction1.Tab := TabAtualizacao;
-  ChangeTabAction1.Execute;
+  GoTab(TabAtualizacao);
 end;
 
 procedure TForm1.RectConfigurarClick(Sender: TObject);
 begin
-  ChangeTabAction1.Tab := TabConfiguracao;
-  ChangeTabAction1.Execute;
+  GoTab(TabConfiguracao);
 end;
 
 procedure TForm1.rectPedidoClick(Sender: TObject);
 begin
   FramePedido1.Inicializar;
-
-  ChangeTabAction1.Tab := TabVenda;
-  ChangeTabAction1.Execute;
+  GoTab(TabVenda);
 end;
 
 end.

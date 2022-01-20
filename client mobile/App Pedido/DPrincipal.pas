@@ -13,7 +13,7 @@ uses
   Data.DB, FireDAC.Comp.Client, FireDAC.Phys.SQLite, FireDAC.Phys.SQLiteDef,
   FireDAC.Stan.ExprFuncs, FireDAC.Stan.Param, FireDAC.DatS, FireDAC.DApt.Intf,
   FireDAC.Comp.DataSet, FireDAC.DApt, FireDAC.FMXUI.Login, FireDAC.FMXUI.Error,
-  FireDAC.Comp.UI;
+  FireDAC.Comp.UI, FireDAC.Phys.SQLiteWrapper.Stat;
 
 type
   TDtmPrincipal = class(TDataModule)
@@ -53,7 +53,7 @@ type
     FResp: IRESTResponse;
     function GetCli: TRESTClient;
   public
-    procedure GetPDFFromNFCe(const ANumero, ASerie: integer);
+    procedure GetPDFFromPedido(const ANumero, ASerie: integer);
 
     property Cli: TRESTClient read GetCli;
     property Resp: IRESTResponse read FResp write FResp;
@@ -105,18 +105,18 @@ procedure TDtmPrincipal.tmpClientesAfterOpen(DataSet: TDataSet);
 var
   FutResponse: IFuture<string>;
 begin
-  //consumo assincrono (FORMA PREFERENCIAL)
   FutResponse := TTask.Future<string>(
     function: string
     var
       Response: IRESTResponse;
     begin
-      Response := Cli.doGET('/nfce/clientes', []);
+      Response := Cli.doGET('/api/clientes', []);
       if Response.HasError then
-        raise Exception.Create(FResp.ResponseText);
+        raise Exception.Create(Response.ResponseText);
 
       Result := Response.BodyAsString;
-    end);
+    end
+  );
 
   DataSet.DisableControls;
   try
@@ -128,16 +128,25 @@ begin
 end;
 
 procedure TDtmPrincipal.tmpProdutosAfterOpen(DataSet: TDataSet);
+var
+  FutResponse: IFuture<string>;
 begin
-  // comsumo sincrono
-  //(NUNCA FAZER ASSIM, AQUI ESTÁ MERAMENTE PARA EFEITO EDUCACIONAL)
-  FResp := Cli.doGET('/nfce/produtos', []);
-  if FResp.HasError then
-    raise Exception.Create(FResp.ResponseText);
+  FutResponse := TTask.Future<string>(
+    function: string
+    var
+      Response: IRESTResponse;
+    begin
+      Response := Cli.doGET('/api/produtos', []);
+      if Response.HasError then
+        raise Exception.Create(FResp.ResponseText);
+
+      Result := Response.BodyAsString;
+    end
+  );
 
   DataSet.DisableControls;
   try
-    tmpProdutos.LoadFromJSONArrayString(FResp.BodyAsString);
+    tmpProdutos.LoadFromJSONArrayString(FutResponse.Value);
     tmpProdutos.First;
   finally
     DataSet.EnableControls;
@@ -194,77 +203,70 @@ begin
     TPath.Combine(TPath.GetDocumentsPath, 'AppPedidos.sqlite');
 end;
 
-procedure TDtmPrincipal.GetPDFFromNFCe(const ANumero, ASerie: integer);
+procedure TDtmPrincipal.GetPDFFromPedido(const ANumero, ASerie: integer);
 var
   PDFStream: TMemoryStream;
   PathFilePDF: string;
   {$IFDEF ANDROID}
   Intent: JIntent;
+  LFile: JFile;
   {$ENDIF}
-  FutStream: IFuture<TStream>;
+  Response: IRESTResponse;
 begin
-  FutStream := TTask.Future<TStream>(
-    function: TStream
-    var
-      Response: IRESTResponse;
-    begin
-      Response := Cli.doGET('/nfce/nfce', [ANumero.ToString, ASerie.ToString, 'PDF']);
-      if Response.HasError then
-        raise Exception.Create(FResp.ResponseText);
-
-      Result := Response.Body;
-    end);
-
   //caminho do arquivo baixado
-//  PathFilePDF := TPath.Combine(
-//    TPath.GetSharedDocumentsPath,
-//    Format('nf%9.9d%3.3d.pdf', [ANumero, ASerie])
-//  );
-  PathFilePDF := TPath.Combine(TPath.GetSharedDocumentsPath, 'notafiscal.pdf');
+  PathFilePDF := TPath.Combine(TPath.GetDownloadsPath, 'notafiscal.pdf');
   if TFile.Exists(PathFilePDF) then
     TFile.Delete(PathFilePDF);
+
+  Response := Cli.doGET('/api/pedido', [ANumero.ToString, ASerie.ToString, 'PDF']);
+  if Response.HasError then
+    raise Exception.Create(FResp.ResponseText);
 
   // salvar arquivo pdf local
   PDFStream := TMemoryStream.Create;
   try
-    PDFStream.LoadFromStream(FutStream.Value);
+    PDFStream.LoadFromStream(Response.Body);
     PDFStream.Position := 0;
+
     PDFStream.SaveToFile(PathFilePDF);
+  finally
+    PDFStream.DisposeOf;
+  end;
 
-    // abrir pdf no editor padrão
-    if FileExists(PathFilePDF) then
-    begin
-      {$IFDEF ANDROID}
-      // visualizar pdf
-      Intent := TJIntent.Create;
-      Intent.setAction(TJIntent.JavaClass.ACTION_VIEW);
-      Intent.setDataAndType(StrToJURI('file://' + PathFilePDF), StringToJString('application/pdf'));
+  // abrir pdf no editor padrão
+  if TFile.Exists(PathFilePDF) then
+  begin
+    {$IFDEF ANDROID}
+    // visualizar pdf
+    LFile := TJFile.JavaClass.init(StringToJString(PathFilePDF));
 
-      // compartilhar
+    Intent := TJIntent.Create;
+    Intent.setAction(TJIntent.JavaClass.ACTION_VIEW);
+    Intent.setFlags(TJIntent.JavaClass.FLAG_GRANT_READ_URI_PERMISSION);
+    Intent.setDataAndType(TAndroidHelper.JFileToJURI(LFile), StringToJString('application/pdf'));
+
+    // compartilhar
 //      Intent := TJIntent.Create;
 //      Intent.setAction(TJIntent.JavaClass.ACTION_MEDIA_SHARED);
 //      Intent.setDataAndType(StrToJURI('file://' + PathFilePDF), StringToJString('application/pdf'));
 
-      try
-        TAndroidHelper.Activity.startActivity(Intent);
-      except
-      end;
-      {$ELSE}
-      ShellExecute(
-        0,
-        nil,
-        PChar(PathFilePDF),
-        nil,
-        nil,
-        SW_SHOWNOACTIVATE
-      );
-      {$ENDIF}
-    end
-    else
-      raise Exception.Create('Arquivo PDF não encontrado!');
-  finally
-    PDFStream.DisposeOf;
-  end;
+    try
+      TAndroidHelper.Activity.startActivity(Intent);
+    except
+    end;
+    {$ELSE}
+    ShellExecute(
+      0,
+      nil,
+      PChar(PathFilePDF),
+      nil,
+      nil,
+      SW_SHOWNOACTIVATE
+    );
+    {$ENDIF}
+  end
+  else
+    raise Exception.Create('Arquivo PDF não encontrado!');
 end;
 
 

@@ -11,15 +11,17 @@ uses
   Web.WebReq,
   Web.WebBroker,
   IdHTTPWebBrokerBridge,
-  UNFCeController in 'UNFCeController.pas',
-  UNFCeWebModulle in 'UNFCeWebModulle.pas' {NFCEWebModule: TWebModule},
+  UPedidoController in 'UPedidoController.pas',
+  UServerWebModulle in 'UServerWebModulle.pas' {NFCEWebModule: TWebModule},
   UConfigClass in 'UConfigClass.pas',
-  UNFCeClass in '..\comum\UNFCeClass.pas',
+  UPedidoClass in '..\comum\UPedidoClass.pas',
   DNFCe in 'DNFCe.pas' {DtmNFCe: TDataModule},
   UBaseController in 'UBaseController.pas',
   AuthHandlerU in 'AuthHandlerU.pas',
   UPoolConnection in 'UPoolConnection.pas',
-  DSAT in 'DSAT.pas' {DtmSAT: TDataModule};
+  DSAT in 'DSAT.pas' {DtmSAT: TDataModule},
+  dfe.service in 'dfe.service.pas',
+  UDatamoduleInterface in 'UDatamoduleInterface.pas';
 
 {$R *.res}
 
@@ -114,7 +116,7 @@ begin
     if WebRequestHandler <> nil then
       WebRequestHandler.WebModuleClass := WebModuleClass;
     WebRequestHandlerProc.MaxConnections := 1024;
-    RunServer(8080);
+    RunServer(8081);
   except
     on E: Exception do
       Writeln(E.ClassName, ': ', E.Message);

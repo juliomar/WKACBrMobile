@@ -12,98 +12,61 @@ uses
 
   FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Error,
   FireDAC.UI.Intf, FireDAC.Phys.Intf, FireDAC.Stan.Def, FireDAC.Stan.Pool,
-  FireDAC.Stan.Async, FireDAC.Phys, FireDAC.VCLUI.Wait, Data.DB,
+  FireDAC.Stan.Async, FireDAC.Phys, {FireDAC.VCLUI.Wait,} Data.DB,
   FireDAC.Comp.Client, FireDAC.Phys.FBDef, FireDAC.Phys.IBBase, FireDAC.Phys.FB;
 
 type
   TProdutoService = class
   private
-
+    FDConexao: TFDConnection;
   public
-    class function GetProdutos(const ALikeDescricao: string): TObjectList<TProduto>;
-    class function GetProduto(const ACodProduto: Integer): TProduto;
-    class procedure Post(const AProduto: TProduto);
-    class procedure Update(const AId: Integer; const AProduto: TProduto);
-    class procedure Delete(const ACodProduto: Integer);
+    constructor Create;
+    destructor Destroy; override;
+
+    function GetProdutos(const ALikeDescricao: string): TObjectList<TProduto>;
+    function GetProdutosDataset(const ALikeDescricao: string): TDataset;
+    function GetProduto(const ACodProduto: Integer): TProduto;
+
+    procedure Post(const AProduto: TProduto);
+    procedure Update(const AId: Integer; const AProduto: TProduto);
+    procedure Delete(const ACodProduto: Integer);
   end;
 
 implementation
 
 { TProdutoService }
 
-class procedure TProdutoService.Delete(const ACodProduto: Integer);
-var
-  FDConexao: TFDConnection;
-  CountDelete: Integer;
+constructor TProdutoService.Create;
 begin
+  inherited;
   FDConexao := TFDConnection.Create(nil);
-  try
-    FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
-
-    CountDelete := FDConexao.ExecSQL(
-      'delete from produtos where ID=?',
-      [ACodProduto],
-      [ftInteger]
-    );
-
-    if CountDelete = 0 then
-      raise EDatabaseError.Create('Nenhum produto foi excluido!');
-  finally
-    FDConexao.Free;
-  end;
+  FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
 end;
 
-class function TProdutoService.GetProduto(const ACodProduto: Integer): TProduto;
-var
-  FDConexao: TFDConnection;
-  TmpDataset: TDataSet;
+destructor TProdutoService.Destroy;
 begin
-  Result := TProduto.Create;
-
-  FDConexao := TFDConnection.Create(nil);
-  try
-    FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
-
-    FDConexao.ExecSQL(
-      'select * from produtos where ID=' + ACodProduto.ToString,
-      TmpDataset
-    );
-
-    if not TmpDataset.IsEmpty then
-    begin
-      Result.Id          := TmpDataset.FieldByName('ID').AsInteger;
-      Result.Gtin        := TmpDataset.FieldByName('GTIN').AsString;
-      Result.Descricao   := TmpDataset.FieldByName('DESCRICAO').AsString;
-      Result.ValorVenda  := TmpDataset.FieldByName('VL_VENDA').AsCurrency;
-      Result.Unidade     := TmpDataset.FieldByName('UN').AsString;
-      Result.DataCriacao := TmpDataset.FieldByName('DT_CRIACAO').AsDateTime;
-    end
-    else
-      raise EDatabaseError.CreateFmt('Produto "%d" não encontrado na base de dados!', [ACodProduto]);
-  finally
-    TmpDataset.Free;
-    FDConexao.Free;
-  end;
+  FDConexao.DisposeOf;
+  inherited;
 end;
 
-class function TProdutoService.GetProdutos(const ALikeDescricao: string): TObjectList<TProduto>;
+function TProdutoService.GetProdutos(const ALikeDescricao: string): TObjectList<TProduto>;
 var
-  FDConexao: TFDConnection;
   TmpDataset: TDataSet;
   Produto: TProduto;
   StrWhere: string;
 begin
   Result := TObjectList<TProduto>.Create;
 
-  FDConexao := TFDConnection.Create(nil);
   try
     if ALikeDescricao.Trim.IsEmpty then
       StrWhere := ''
     else
       StrWhere := 'where descricao like ''%' + ALikeDescricao + '%''';
 
-    FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
-    FDConexao.ExecSQL('select * from produtos ' + StrWhere + ' order by id', TmpDataset);
+    FDConexao.ExecSQL(
+      'select * from produtos ' + StrWhere + ' order by id',
+      TmpDataset
+    );
 
     if not TmpDataset.IsEmpty then
     begin
@@ -126,13 +89,55 @@ begin
       raise EDatabaseError.Create('Nenhum produto cadastrado na base de dados!');
   finally
     TmpDataset.Free;
-    FDConexao.Free;
   end;
 end;
 
-class procedure TProdutoService.Post(const AProduto: TProduto);
+function TProdutoService.GetProdutosDataset(const ALikeDescricao: string): TDataset;
 var
-  FDConexao: TFDConnection;
+  StrWhere: string;
+begin
+  if ALikeDescricao.Trim.IsEmpty then
+    StrWhere := ''
+  else
+    StrWhere := 'where descricao like ''%' + ALikeDescricao + '%''';
+
+  FDConexao.ExecSQL(
+    'select * from produtos ' + StrWhere + ' order by id',
+    Result
+  );
+
+  if Result.IsEmpty then
+    raise EDatabaseError.Create('Nenhum produto cadastrado na base de dados!');
+end;
+
+function TProdutoService.GetProduto(const ACodProduto: Integer): TProduto;
+var
+  TmpDataset: TDataSet;
+begin
+  Result := TProduto.Create;
+  try
+    FDConexao.ExecSQL(
+      'select * from produtos where ID=' + ACodProduto.ToString,
+      TmpDataset
+    );
+
+    if not TmpDataset.IsEmpty then
+    begin
+      Result.Id          := TmpDataset.FieldByName('ID').AsInteger;
+      Result.Gtin        := TmpDataset.FieldByName('GTIN').AsString;
+      Result.Descricao   := TmpDataset.FieldByName('DESCRICAO').AsString;
+      Result.ValorVenda  := TmpDataset.FieldByName('VL_VENDA').AsCurrency;
+      Result.Unidade     := TmpDataset.FieldByName('UN').AsString;
+      Result.DataCriacao := TmpDataset.FieldByName('DT_CRIACAO').AsDateTime;
+    end
+    else
+      raise EDatabaseError.CreateFmt('Produto "%d" não encontrado na base de dados!', [ACodProduto]);
+  finally
+    TmpDataset.Free;
+  end;
+end;
+
+procedure TProdutoService.Post(const AProduto: TProduto);
 const
   SQL_INSERT: string =
     'INSERT INTO PRODUTOS (                                ' + sLineBreak +
@@ -147,33 +152,25 @@ begin
   if AProduto.ValorVenda <= 0 then
     raise EDatabaseError.Create('valor do produto deve ser um valor maior que zero');
 
-  FDConexao := TFDConnection.Create(nil);
-  try
-    FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
-    FDConexao.ExecSQL(SQL_INSERT,
-      [
-        Aproduto.Gtin,
-        Aproduto.Descricao,
-        Aproduto.ValorVenda,
-        Aproduto.Unidade
-      ],
-      [
-        ftString,
-        ftString,
-        ftFloat,
-        ftString
-      ]
-    );
-  finally
-    FDConexao.Free;
-  end;
+  FDConexao.ExecSQL(SQL_INSERT,
+    [
+      Aproduto.Gtin,
+      Aproduto.Descricao,
+      Aproduto.ValorVenda,
+      Aproduto.Unidade
+    ],
+    [
+      ftString,
+      ftString,
+      ftFloat,
+      ftString
+    ]
+  );
 end;
 
-class procedure TProdutoService.Update(const AId: Integer; const AProduto: TProduto);
+procedure TProdutoService.Update(const AId: Integer; const AProduto: TProduto);
 var
-  FDConexao: TFDConnection;
   CountAtu: Integer;
-
 const
   SQL_UPDATE: string =
     'UPDATE PRODUTOS SET         ' + sLineBreak +
@@ -189,31 +186,39 @@ begin
   if AProduto.ValorVenda <= 0 then
     raise EDatabaseError.Create('valor do produto deve ser um valor maior que zero');
 
-  FDConexao := TFDConnection.Create(nil);
-  try
-    FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
-    CountAtu := FDConexao.ExecSQL(SQL_UPDATE,
-      [
-        Aproduto.Gtin,
-        Aproduto.Descricao,
-        Aproduto.ValorVenda,
-        Aproduto.Unidade,
-        AId
-      ],
-      [
-        ftString,
-        ftString,
-        ftFloat,
-        ftString,
-        ftInteger
-      ]
-    );
+  CountAtu := FDConexao.ExecSQL(SQL_UPDATE,
+    [
+      Aproduto.Gtin,
+      Aproduto.Descricao,
+      Aproduto.ValorVenda,
+      Aproduto.Unidade,
+      AId
+    ],
+    [
+      ftString,
+      ftString,
+      ftFloat,
+      ftString,
+      ftInteger
+    ]
+  );
 
-    if CountAtu <= 0 then
-      raise Exception.Create('Nenhum produto foi atualizado');
-  finally
-    FDConexao.Free;
-  end;
+  if CountAtu <= 0 then
+    raise Exception.Create('Nenhum produto foi atualizado');
+end;
+
+procedure TProdutoService.Delete(const ACodProduto: Integer);
+var
+  CountDelete: Integer;
+begin
+  CountDelete := FDConexao.ExecSQL(
+    'delete from produtos where ID=?',
+    [ACodProduto],
+    [ftInteger]
+  );
+
+  if CountDelete = 0 then
+    raise EDatabaseError.Create('Nenhum produto foi excluido!');
 end;
 
 end.

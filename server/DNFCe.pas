@@ -3,14 +3,16 @@ unit DNFCe;
 interface
 
 uses
-  UNFCeClass,
+  UPedidoClass, UDatamoduleInterface,
+
+  System.IOUtils,
 
   System.SysUtils, System.Classes, ACBrNFeDANFEClass, ACBrDANFCeFortesFr,
   ACBrBase, ACBrDFe, ACBrNFe, ACBrDFeReport, ACBrDFeDANFeReport,
   ACBrPosPrinter, ACBrNFeDANFeESCPOS;
 
 type
-  TdtmNFCe = class(TDataModule)
+  TdtmNFCe = class(TDataModule, IDatamodule)
     ACBrNFe1: TACBrNFe;
     ACBrNFeDANFCeFortes1: TACBrNFeDANFCeFortes;
     ACBrNFeDANFeESCPOS1: TACBrNFeDANFeESCPOS;
@@ -19,7 +21,7 @@ type
     procedure ConfigurarNFe;
     function PathNotaFiscalExemplo: string;
   public
-    procedure PreencherNFCe(ANFCe: TNFCe);
+    procedure PreencherDFe(APedido: TPedido);
     function Enviar: string;
 
     function GerarPDF(numero, serie: integer): string;
@@ -129,6 +131,7 @@ begin
   ACBrNFe1.Configuracoes.Certificados.ArquivoPFX    := PathApp + 'certificado.pfx';
   //ACBrNFe1.Configuracoes.Certificados.NumeroSerie := '';
   //ACBrNFe1.Configuracoes.Certificados.DadosPFX    := '';
+  //ACBrNFe1.Configuracoes.Certificados.URLPFX      := '';
 
   // configurações do webservice
   ACBrNFe1.Configuracoes.WebServices.UF         := 'AM';
@@ -139,8 +142,8 @@ begin
   // interessante deixar configuravel para nf-e, para nfc-e somente timeout, os outros não são relevantes
   ACBrNFe1.Configuracoes.WebServices.TimeOut                  := 18000;  // tempo limite de espera pelo webservice
   ACBrNFe1.Configuracoes.WebServices.AguardarConsultaRet      := 5000;   // tempo padrão que vai aguardar para consultar após enviar a NF-e
-  ACBrNFe1.Configuracoes.WebServices.IntervaloTentativas      := 3000;   // Intervalo entre as tentativas de envio
   ACBrNFe1.Configuracoes.WebServices.Tentativas               := 10;     // quantidade de tentativas de envio
+  ACBrNFe1.Configuracoes.WebServices.IntervaloTentativas      := 3000;   // Intervalo entre as tentativas de envio
   ACBrNFe1.Configuracoes.WebServices.AjustaAguardaConsultaRet := True;   // ajustar "AguardarConsultaRet" com o valor retornado pelo webservice
 
   // proxy de acesso
@@ -166,11 +169,6 @@ var
 begin
   if ACBrNFe1.NotasFiscais.Count <= 0 then
     raise Exception.Create('nenhuma nota fiscal informada');
-
-  Self.ConfigurarNFe;
-
-  // assinar omitido para facilitar o uso no curso
-  ACBrNFe1.NotasFiscais.Assinar;
 
 //  // validar
 //  try
@@ -218,11 +216,11 @@ begin
 
 //  omitido para evitar o uso de certificado durante o curso
 //  NumeroLote := FormatDateTime('yymmddhhmm', NOW);
-//  if ACBrNFe1.Enviar(NumeroLote, True, True) then
+//  if ACBrNFe1.Enviar(NumeroLote, True, True, True) then
 //  begin
 //    StatusNFCe := ACBrNFe1.WebServices.Enviar.cStat;
 //
-//    //if ACBrNFe1.NotasFiscais[0].Confirmada then  ou
+//    if ACBrNFe1.NotasFiscais[0].Confirmada then  ou
 //    if ACBrNFe1.CstatConfirmada(StatusNFCe) then
 //    begin
 //      Result := ACBrNFe1.WebServices.Enviar.cStat.ToString + ' - ' +
@@ -230,9 +228,10 @@ begin
 //    end
 //    else
 //    begin
-//      raise Exception.Create(
-//        ACBrNFe1.WebServices.Enviar.cStat.ToString + ' - ' + ACBrNFe1.WebServices.Enviar.xMotivo
-//      );
+//      raise Exception.CreateFmt('Erro ao enviar: %d - %s', [
+//        ACBrNFe1.WebServices.Enviar.cStat,
+//        ACBrNFe1.WebServices.Enviar.xMotivo
+//      ]);
 //    end;
 //  end
 //  else
@@ -242,26 +241,37 @@ begin
 //      ACBrNFe1.WebServices.Enviar.xMotivo
 //    ]);
 //  end;
+
+//  // modo de carregamento para envio offline
+//  // apos isso segue envio normal
+//  ACBrNFe1.NotasFiscais.clear;
+//  ACBrNFe1.NotasFiscais.LoadFromString(tabelacampo.asstring);
+
+//  // consulta de nota
+//  ACBrNFe1.Consultar();
+//  ACBrNFe1.WebServices.Consulta.cStat;
+//  ACBrNFe1.WebServices.Consulta.XMotivo;
+
 end;
 
-procedure TdtmNFCe.PreencherNFCe(ANFCe: TNFCe);
+procedure TdtmNFCe.PreencherDFe(APedido: TPedido);
 var
   ONFe: TNFe;
   OPagto: TpagCollectionItem;
   OItemNota: TDetCollectionItem;
-  NFCeItem: TNFCeItem;
+  NFCeItem: TPedidoItem;
   I: Integer;
   ValorTotalNF: double;
 begin
-  ACBrNFe1.NotasFiscais.Clear;
-
   ConfigurarNFe;
+
+  ACBrNFe1.NotasFiscais.Clear;
 
   ONFe := ACBrNFe1.NotasFiscais.Add.NFe;
 
   // numeração da nota, cada software deve fazer conforme seu controle
-  ANFCe.Numero := 1;
-  ANFCe.Serie  := 1;
+  APedido.Numero := 1;
+  APedido.Serie  := 1;
 
   // Ambiente
   ONFe.Ide.tpAmb     := ACBrNFe1.Configuracoes.WebServices.Ambiente;
@@ -273,8 +283,8 @@ begin
   ONFe.Ide.tpNF      := tnSaida;
   ONFe.Ide.finNFe    := fnNormal;
   ONFe.Ide.indFinal  := cfConsumidorFinal;
-  ONFe.Ide.nNF       := ANFCe.Numero;
-  ONFe.Ide.serie     := ANFCe.Serie;
+  ONFe.Ide.nNF       := APedido.Numero;
+  ONFe.Ide.serie     := APedido.Serie;
   ONFe.Ide.natOp     := 'VENDA A CONSUMIDOR FINAL';
   ONFe.Ide.dEmi      := NOW;
   ONFe.Ide.dSaiEnt   := ONFe.Ide.dEmi;
@@ -310,10 +320,10 @@ begin
   ONFe.Emit.CRT               := crtSimplesNacional;
 
   // informações do destinatário da nota fiscal
-  ONFe.Dest.CNPJCPF := ANFCe.cpf;
-  ONFe.Dest.xNome   := ANFCe.Nome;
+  ONFe.Dest.CNPJCPF := APedido.cpf;
+  ONFe.Dest.xNome   := APedido.Nome;
 
-  ONFe.Dest.EnderDest.fone    := '(11)2222.4444';
+  ONFe.Dest.EnderDest.fone    := '';
   ONFe.Dest.EnderDest.xLgr    := 'ENDERECO TESTE';
   ONFe.Dest.EnderDest.nro     := '1';
   ONFe.Dest.EnderDest.xCpl    := '';
@@ -327,11 +337,11 @@ begin
 
   ValorTotalNF := 0.00;
   I := 0;
-  for NFCeItem in ANFCe.Itens do
+  for NFCeItem in APedido.Itens do
   begin
     Inc(I);
 
-    OItemNota := ONFe.Det.Add;
+    OItemNota := ONFe.Det.New;
     OItemNota.Prod.nItem    := I;
     OItemNota.Prod.cProd    := NFCeItem.Id.ToString;
     OItemNota.Prod.xProd    := NFCeItem.Descricao;
@@ -365,7 +375,7 @@ begin
     OItemNota.Imposto.ICMS.pCredSN     := 0.00;
     OItemNota.Imposto.ICMS.vCredICMSSN := 0.00;
 
-    // PIS *******************************************************
+    // PIS *********************************************************
     OItemNota.Imposto.PIS.CST       := TpcnCstPis.pis07;
     OItemNota.Imposto.PIS.vBC       := 0;
     OItemNota.Imposto.PIS.pPIS      := 0;
@@ -382,11 +392,19 @@ begin
     OItemNota.Imposto.COFINS.vAliqProd := 0;
   end;
 
+  // somente se tiver troco
+  ONFe.pag.vTroco := 0.00;
+
   // pagamento
-  OPagto := ONFe.pag.Add;
+  OPagto := ONFe.pag.New;
   OPagto.tPag      := TpcnFormaPagamento.fpDinheiro;
   OPagto.vPag      := ValorTotalNF;
   OPagto.tpIntegra := tiPagNaoIntegrado;
+
+  // somente quando é cartão
+//  OPagto.CNPJ
+//  OPagto.tBand
+//  OPagto.cAut
 
   // totais da nota fiscal
   ONFe.Total.ICMSTot.vBC      := 0.00;
@@ -437,6 +455,7 @@ begin
     // LPTx - Porta LPT
     // c:\diretorio\nomearquio.txt - gerando para arquivo
     // RAW:nome da impressora - nome da impressora no windows   "RAW:MP-45200 TH"
+    // USB
 
     ACBrNFe1.NotasFiscais.Clear;
     ACBrNFe1.NotasFiscais.LoadFromFile(PathNotaFiscalExemplo);
@@ -457,8 +476,8 @@ var
 begin
   OldCfgDANFE := ACBrNFe1.DANFE;
   try
-    ACBrNFe1.DANFE := ACBrNFeDANFCeFortes1;
     Self.ConfigurarNFe;
+    ACBrNFe1.DANFE := ACBrNFeDANFCeFortes1;
 
     ACBrNFe1.NotasFiscais.Clear;
     ACBrNFe1.NotasFiscais.LoadFromFile(PathNotaFiscalExemplo);

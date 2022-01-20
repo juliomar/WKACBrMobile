@@ -64,7 +64,8 @@ Coordinates=638,331,151,33
 Coordinates=577,508,46,51
 
 [EdtProduto]
-Coordinates=329,43,84,123
+Coordinates=340,40,84,123
+Visible=True
 
 [DtmPrincipal.tmpProdutos]
 Coordinates=10,292,144,159

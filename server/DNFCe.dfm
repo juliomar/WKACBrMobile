@@ -1,7 +1,7 @@
 object DtmNFCe: TDtmNFCe
   OldCreateOrder = False
   Height = 289
-  Width = 449
+  Width = 419
   object ACBrNFe1: TACBrNFe
     Configuracoes.Geral.SSLLib = libWinCrypt
     Configuracoes.Geral.SSLCryptLib = cryWinCrypt
@@ -87,6 +87,6 @@ object DtmNFCe: TDtmNFCe
     ConfigQRCode.ErrorLevel = 0
     LinhasEntreCupons = 0
     Left = 96
-    Top = 168
+    Top = 178
   end
 end

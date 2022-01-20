@@ -3,44 +3,42 @@ unit UBaseController;
 interface
 
 uses
-  UNFCeWebModulle,
-  MVCFramework,
-  MVCFramework.Commons,
+  dfe.service,
+  UDatamoduleInterface,
 
-  FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Error,
-  FireDAC.UI.Intf, FireDAC.Phys.Intf, FireDAC.Stan.Def, FireDAC.Stan.Pool,
-  FireDAC.Stan.Async, FireDAC.Phys, FireDAC.VCLUI.Wait, Data.DB,
-  FireDAC.Comp.Client, FireDAC.Phys.FBDef, FireDAC.Phys.IBBase, FireDAC.Phys.FB;
+  MVCFramework,
+  MVCFramework.Commons;
 
 type
   TBaseController = class(TMVCController)
+  private
+    FService: TDFService;
+    FDatamodule: IDatamodule;
   protected
-    FWebModule: TNFCEWebModule;
-    FDConexao: TFDConnection;
-
     procedure OnBeforeAction(Context: TWebContext; const AActionName: string; var Handled: Boolean); override;
     procedure OnAfterAction(Context: TWebContext; const AActionName: string); override;
+
+    property Service: TDFService read FService write FService;
+    property Datamodule: IDatamodule read FDatamodule write FDatamodule;
   end;
 
 implementation
 
 uses
-  UPoolConnection;
+  UPoolConnection, UConfigClass, DNFCe, DSAT;
 
 { TBaseController }
 
 procedure TBaseController.OnBeforeAction(Context: TWebContext;
   const AActionName: string; var Handled: Boolean);
 begin
-  // como seria para guardar uma variavel que acessa o webmodule
-  if not Assigned(FWebModule) then
-    FWebModule := GetCurrentWebModule as TNFCEWebModule;
+  FService := TDFService.Create;
 
-  // criando uma conexão somente para o controler e usando o pool connection
-  if not Assigned(FDConexao) then
-    FDConexao := TFDConnection.Create(nil);
-
-  FDConexao.ConnectionDefName := NOME_CONEXAO_FB;
+  case ConfigServer.Tipo of
+    tpNFCe : FDatamodule := TDtmNFCe.Create(nil);
+    tpSAT  : FDatamodule := TDtmSAT.Create(nil);
+    tpMFe  : FDatamodule := TDtmSAT.Create(nil);
+  end;
 
   inherited;
 end;
@@ -48,8 +46,8 @@ end;
 procedure TBaseController.OnAfterAction(Context: TWebContext;
   const AActionName: string);
 begin
-  FDConexao.Free;
-
+  FService.DisposeOf;
+  FDatamodule := nil;
   inherited;
 end;
 
