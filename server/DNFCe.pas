@@ -5,8 +5,6 @@ interface
 uses
   UPedidoClass, UDatamoduleInterface,
 
-  System.IOUtils,
-
   System.SysUtils, System.Classes, ACBrNFeDANFEClass, ACBrDANFCeFortesFr,
   ACBrBase, ACBrDFe, ACBrNFe, ACBrDFeReport, ACBrDFeDANFeReport,
   ACBrPosPrinter, ACBrNFeDANFeESCPOS;
@@ -24,35 +22,21 @@ type
     procedure PreencherDFe(APedido: TPedido);
     function Enviar: string;
 
-    function GerarPDF(numero, serie: integer): string;
-    function GerarXML(numero, serie: integer): string;
-    function GerarEscPOS(numero, serie: integer): string;
+    function GerarPDF(ANumero, ASerie: Integer): string;
+    function GerarXML(ANumero, ASerie: Integer): string;
+    function GerarEscPOS(ANumero, ASerie: Integer): string;
   end;
 
 implementation
 
 uses
-  pcnConversaoNFe, pcnConversao, ACBrDFeSSL, blcksock, pcnAuxiliar, pcnNFe,
-  System.StrUtils, ACBrUtil,  ACBrValidador;
+  pcnConversaoNFe, pcnConversao, ACBrDFeSSL, pcnNFe, ACBrUtil;
 
 {%CLASSGROUP 'Vcl.Controls.TControl'}
 
 {$R *.dfm}
 
-function ValorInRange(const AValor: Variant; const ARange: array of Variant): Boolean;
-var
-  I: Integer;
-begin
-  Result := False;
-  for I := Low(ARange) to High(ARange) do
-  begin
-    if ARange[I] = AValor then
-    begin
-      Result := True;
-      Exit;
-    end;
-  end;
-end;
+{ TdtmNFCe }
 
 function TdtmNFCe.PathNotaFiscalExemplo: string;
 begin
@@ -75,17 +59,17 @@ begin
   // somente para NFC-e
   PathSchemas := IncludeTrailingPathDelimiter(PathApp + 'SCHEMAS');
 
-  // caminhos de pastas especificos por cnpj e comuns aos dois modos de funcionamento
-  PathArqDFe      := IncludeTrailingPathDelimiter(PathApp + 'DOCUMENTOS');
-  PathPDF         := IncludeTrailingPathDelimiter(PathArqDFe + 'PDF');
-  PathArquivos    := IncludeTrailingPathDelimiter(PathArqDFe + 'ARQUIVOS');
-  PathTmp         := IncludeTrailingPathDelimiter(PathArqDFe + 'TMP');
+  // caminhos de pastas espec√≠ficos por cnpj e comuns aos dois modos de funcionamento
+  PathArqDFe   := IncludeTrailingPathDelimiter(PathApp + 'DOCUMENTOS');
+  PathPDF      := IncludeTrailingPathDelimiter(PathArqDFe + 'PDF');
+  PathArquivos := IncludeTrailingPathDelimiter(PathArqDFe + 'ARQUIVOS');
+  PathTmp      := IncludeTrailingPathDelimiter(PathArqDFe + 'TMP');
 
   ForceDirectories(PathPDF);
   ForceDirectories(PathArquivos);
   ForceDirectories(PathTmp);
 
-  // configuraÁ„o do ACBRNFE
+  // configura√ß√£o do ACBrNFe
   ACBrNFe1.Configuracoes.Arquivos.AdicionarLiteral := False;
   ACBrNFe1.Configuracoes.Arquivos.EmissaoPathNFe   := True;
   ACBrNFe1.Configuracoes.Arquivos.SepararPorMes    := True;
@@ -99,10 +83,10 @@ begin
   ACBrNFe1.Configuracoes.Arquivos.PathSalvar       := PathTmp;
   ACBrNFe1.Configuracoes.Arquivos.PathSchemas      := PathSchemas;
 
-  // configuraÁıes gerais
+  // configura√ß√µes gerais
   ACBrNFe1.Configuracoes.Geral.ModeloDF := moNFCe;
 
-  // configuraÁıes do token
+  // configura√ß√µes do token
   ACBrNFe1.Configuracoes.Geral.IdCSC        := '1';
   ACBrNFe1.Configuracoes.Geral.CSC          := '0123456789';
   ACBrNFe1.Configuracoes.Geral.Salvar       := True;
@@ -110,38 +94,38 @@ begin
   ACBrNFe1.Configuracoes.Geral.VersaoQRCode := TpcnVersaoQrCode.veqr200;
   ACBrNFe1.Configuracoes.Geral.FormaEmissao := TpcnTipoEmissao.teNormal;
 
-  // autenticaÁ„o e assinatura seguras
+  // autentica√ß√£o e assinatura seguras
   ACBrNFe1.Configuracoes.Geral.SSLLib := TSSLLib.libWinCrypt;
   ACBrNFe1.SSL.SSLType                := TSSLType.LT_TLSv1_2;
 
-  // configuraÁıes de timezone
+  // configura√ß√µes de timezone
   ACBrNFe1.Configuracoes.WebServices.TimeZoneConf.ModoDeteccao := TTimeZoneModoDeteccao.tzSistema;
 
-  // propriedades para melhorar a aparÍncia dos retornos de validaÁ„o dos schemas
+  // propriedades para melhorar a apar√™ncia dos retornos de valida√ß√£o dos schemas
   // %TAGNIVEL%  : Representa o Nivel da TAG; ex: <transp><vol><lacres>
   // %TAG%       : Representa a TAG; ex: <nLacre>
   // %ID%        : Representa a ID da TAG; ex X34
   // %MSG%       : Representa a mensagem de alerta
-  // %DESCRICAO% : Representa a DescriÁ„o da TAG
+  // %DESCRICAO% : Representa a Descri√ß√£o da TAG
   ACBrNFe1.Configuracoes.Geral.ExibirErroSchema := False;
   ACBrNFe1.Configuracoes.Geral.FormatoAlerta    := '[ %TAGNIVEL% %TAG% ] %DESCRICAO% - %MSG%';
 
-  // certificado
-  ACBrNFe1.Configuracoes.Certificados.Senha         := '1234566';
-  ACBrNFe1.Configuracoes.Certificados.ArquivoPFX    := PathApp + 'certificado.pfx';
+  // certificado (dados de exemplo do curso, mova para o config.ini em produ√ß√£o)
+  ACBrNFe1.Configuracoes.Certificados.Senha      := '1234566';
+  ACBrNFe1.Configuracoes.Certificados.ArquivoPFX := PathApp + 'certificado.pfx';
   //ACBrNFe1.Configuracoes.Certificados.NumeroSerie := '';
   //ACBrNFe1.Configuracoes.Certificados.DadosPFX    := '';
   //ACBrNFe1.Configuracoes.Certificados.URLPFX      := '';
 
-  // configuraÁıes do webservice
+  // configura√ß√µes do webservice
   ACBrNFe1.Configuracoes.WebServices.UF         := 'AM';
   ACBrNFe1.Configuracoes.WebServices.Salvar     := True;
   ACBrNFe1.Configuracoes.WebServices.Visualizar := False;
   ACBrNFe1.Configuracoes.WebServices.Ambiente   := taHomologacao;
 
-  // interessante deixar configuravel para nf-e, para nfc-e somente timeout, os outros n„o s„o relevantes
+  // interessante deixar configuravel para nf-e, para nfc-e somente timeout, os outros n√£o s√£o relevantes
   ACBrNFe1.Configuracoes.WebServices.TimeOut                  := 18000;  // tempo limite de espera pelo webservice
-  ACBrNFe1.Configuracoes.WebServices.AguardarConsultaRet      := 5000;   // tempo padr„o que vai aguardar para consultar apÛs enviar a NF-e
+  ACBrNFe1.Configuracoes.WebServices.AguardarConsultaRet      := 5000;   // tempo padr√£o que vai aguardar para consultar ap√≥s enviar a NF-e
   ACBrNFe1.Configuracoes.WebServices.Tentativas               := 10;     // quantidade de tentativas de envio
   ACBrNFe1.Configuracoes.WebServices.IntervaloTentativas      := 3000;   // Intervalo entre as tentativas de envio
   ACBrNFe1.Configuracoes.WebServices.AjustaAguardaConsultaRet := True;   // ajustar "AguardarConsultaRet" com o valor retornado pelo webservice
@@ -162,13 +146,9 @@ end;
 function TdtmNFCe.Enviar: string;
 var
   PathTempImpressao: string;
-var
-  StatusNFCe: Integer;
-  StrErros: string;
-  NumeroLote: string;
 begin
   if ACBrNFe1.NotasFiscais.Count <= 0 then
-    raise Exception.Create('nenhuma nota fiscal informada');
+    raise Exception.Create('Nenhuma nota fiscal informada');
 
 //  // validar
 //  try
@@ -177,7 +157,7 @@ begin
 //    on E: Exception do
 //    begin
 //      raise EFilerError.Create(
-//        'ERRO VALIDA«√O: ' +
+//        'ERRO VALIDA√á√ÉO: ' +
 //        IFThen(
 //          ACBrNFe1.NotasFiscais.Items[0].Alertas <> '',
 //          ACBrNFe1.NotasFiscais.Items[0].ErroValidacao,
@@ -191,28 +171,30 @@ begin
 //  if not ACBrNFe1.NotasFiscais.ValidarRegrasdeNegocios(StrErros) then
 //    raise EFilerError.Create('ERRO REGRAS DE NEGOCIO: ' + StrErros);
 
-  PathTempImpressao := ExtractFilePath(ParamStr(0)) + '\impressao\';
+  PathTempImpressao := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)) + 'impressao');
   ForceDirectories(PathTempImpressao);
 
-  ACBrPosPrinter1.Porta := PathTempImpressao +'\impressao_' + FormatDateTime('hhmmsszzz', NOW) + '.txt';
+  ACBrPosPrinter1.Porta := PathTempImpressao + 'impressao_' + FormatDateTime('hhmmsszzz', Now) + '.txt';
 
   // salvar a nota em um arquivo conhecido somente para efeitos de exemplo
-  // na vida real o XML dever· ser gravado no banco de dados ou em pasta de
+  // na vida real o XML dever√° ser gravado no banco de dados ou em pasta de
   // arquivamento e mantido por 5 anos
   ACBrNFe1.NotasFiscais[0].GravarXML(PathNotaFiscalExemplo);
 
   // para gravar no banco ler a propriedade
   //ACBrNFe1.NotasFiscais[0].XML
 
-  // opcional imprimir diretamente do servidor, para isso È preciso ter
-  // confiurado o impressor
+  // opcional imprimir diretamente do servidor, para isso √© preciso ter
+  // configurado o impressor
   ACBrNFe1.NotasFiscais.Imprimir;
 
-  Result :=
-    '{ ' +
-    '  "numero:": ' + ACBrNFe1.NotasFiscais[0].NFe.Ide.nNF.ToString   + ',' +
-    '  "Serie:": '  + ACBrNFe1.NotasFiscais[0].NFe.Ide.serie.ToString +
-    '}' ;
+  Result := Format(
+    '{"numero": %d, "serie": %d}',
+    [
+      ACBrNFe1.NotasFiscais[0].NFe.Ide.nNF,
+      ACBrNFe1.NotasFiscais[0].NFe.Ide.serie
+    ]
+  );
 
 //  omitido para evitar o uso de certificado durante o curso
 //  NumeroLote := FormatDateTime('yymmddhhmm', NOW);
@@ -261,7 +243,7 @@ var
   OItemNota: TDetCollectionItem;
   NFCeItem: TPedidoItem;
   I: Integer;
-  ValorTotalNF: double;
+  ValorTotalNF: Double;
 begin
   ConfigurarNFe;
 
@@ -269,7 +251,7 @@ begin
 
   ONFe := ACBrNFe1.NotasFiscais.Add.NFe;
 
-  // numeraÁ„o da nota, cada software deve fazer conforme seu controle
+  // numera√ß√£o da nota, cada software deve fazer conforme seu controle
   APedido.Numero := 1;
   APedido.Serie  := 1;
 
@@ -278,7 +260,7 @@ begin
   ONFe.Ide.verProc   := '1.0.0.0';
   ONFe.Ide.tpImp     := ACBrNFe1.DANFE.TipoDANFE;
 
-  // IdentificaÁ„o da nota fiscal eletrÙnica
+  // Identifica√ß√£o da nota fiscal eletr√¥nica
   ONFe.Ide.modelo    := 65;
   ONFe.Ide.tpNF      := tnSaida;
   ONFe.Ide.finNFe    := fnNormal;
@@ -286,7 +268,7 @@ begin
   ONFe.Ide.nNF       := APedido.Numero;
   ONFe.Ide.serie     := APedido.Serie;
   ONFe.Ide.natOp     := 'VENDA A CONSUMIDOR FINAL';
-  ONFe.Ide.dEmi      := NOW;
+  ONFe.Ide.dEmi      := Now;
   ONFe.Ide.dSaiEnt   := ONFe.Ide.dEmi;
   ONFe.Ide.cUF       := UFtoCUF('AM');
   ONFe.Ide.cMunFG    := 1302603;
@@ -294,12 +276,12 @@ begin
   // deixar o acbr gerar um numero randomico conforme manual da nfe
   ONFe.Ide.cNF := 0;
 
-  // entrar em contingÍncia quando configurado
+  // entrar em conting√™ncia quando configurado
   ONFe.Ide.tpEmis := teOffLine;
-  ONFe.Ide.dhCont := NOW;
+  ONFe.Ide.dhCont := Now;
   ONFe.Ide.xJust  := 'WK CURSO NFCE MOBILE';
 
-  // identificaÁ„o do EMITENTE
+  // identifica√ß√£o do EMITENTE
   ONFe.Emit.xNome             := 'EMISSOR TESTE';
   ONFe.Emit.xFant             := 'EMISSOR TESTE';
   ONFe.Emit.CNPJCPF           := '07193169000154';
@@ -319,8 +301,8 @@ begin
   ONFe.Emit.enderEmit.xPais   := 'BRASIL';
   ONFe.Emit.CRT               := crtSimplesNacional;
 
-  // informaÁıes do destinat·rio da nota fiscal
-  ONFe.Dest.CNPJCPF := APedido.cpf;
+  // informa√ß√µes do destinat√°rio da nota fiscal
+  ONFe.Dest.CNPJCPF := APedido.CPF;
   ONFe.Dest.xNome   := APedido.Nome;
 
   ONFe.Dest.EnderDest.fone    := '';
@@ -401,7 +383,7 @@ begin
   OPagto.vPag      := ValorTotalNF;
   OPagto.tpIntegra := tiPagNaoIntegrado;
 
-  // somente quando È cart„o
+  // somente quando √© cart√£o
 //  OPagto.CNPJ
 //  OPagto.tBand
 //  OPagto.cAut
@@ -424,18 +406,18 @@ begin
   ONFe.Total.ICMSTot.vNF      := ValorTotalNF;
   ONFe.Total.ICMSTot.vTotTrib := 0.00;
 
-  // serviÁos (n„o existe na NFC-e)
+  // servi√ßos (n√£o existe na NFC-e)
   ONFe.Total.ISSQNtot.vServ   := 0.00;
   ONFe.Total.ISSQNTot.vBC     := 0.00;
   ONFe.Total.ISSQNTot.vISS    := 0.00;
   ONFe.Total.ISSQNTot.vPIS    := 0.00;
   ONFe.Total.ISSQNTot.vCOFINS := 0.00;
 
-  // transporte (frete), no caso de NFC-e n„o pode ter frete
+  // transporte (frete), no caso de NFC-e n√£o pode ter frete
   ONFe.Transp.modFrete := mfSemFrete;
 end;
 
-function TdtmNFCe.GerarEscPOS(numero, serie: integer): string;
+function TdtmNFCe.GerarEscPOS(ANumero, ASerie: Integer): string;
 var
   OldCfgDANFE: TACBrDFeDANFeReport;
   PathTempImpressao: string;
@@ -443,13 +425,13 @@ begin
   OldCfgDANFE := ACBrNFe1.DANFE;
   try
     ACBrNFe1.DANFE := ACBrNFeDANFeESCPOS1;
-    Self.ConfigurarNFe;
+    ConfigurarNFe;
 
     PathTempImpressao     := ExtractFilePath(ParamStr(0)) + 'arquivoescpos.txt';
     ACBrPosPrinter1.Porta := PathTempImpressao;
 
     // Porta pode ser:
-    // \\192.168.1.1 - endereÁo ip da impressora
+    // \\192.168.1.1 - endere√ßo ip da impressora
     // \\nomecomputador\nomecompartilhamento - caminho do compartilhamento
     // COMx - Porta COM
     // LPTx - Porta LPT
@@ -464,19 +446,19 @@ begin
     if FileExists(PathTempImpressao) then
       Result := PathTempImpressao
     else
-      raise Exception.Create('Arquivo EscPOS n„o encontrado no servidor!');
+      raise Exception.Create('Arquivo EscPOS n√£o encontrado no servidor!');
   finally
     ACBrNFe1.DANFE := OldCfgDANFE;
   end;
 end;
 
-function TdtmNFCe.GerarPDF(numero, serie: integer): string;
+function TdtmNFCe.GerarPDF(ANumero, ASerie: Integer): string;
 var
   OldCfgDANFE: TACBrDFeDANFeReport;
 begin
   OldCfgDANFE := ACBrNFe1.DANFE;
   try
-    Self.ConfigurarNFe;
+    ConfigurarNFe;
     ACBrNFe1.DANFE := ACBrNFeDANFCeFortes1;
 
     ACBrNFe1.NotasFiscais.Clear;
@@ -486,16 +468,16 @@ begin
     Result := ACBrNFe1.DANFE.ArquivoPDF;
 
     if not FileExists(Result) then
-      raise Exception.Create('Arquivo PDF n„o encontrado no servidor!');
+      raise Exception.Create('Arquivo PDF n√£o encontrado no servidor!');
   finally
     ACBrNFe1.DANFE := OldCfgDANFE;
   end;
 end;
 
-function TdtmNFCe.GerarXML(numero, serie: integer): string;
+function TdtmNFCe.GerarXML(ANumero, ASerie: Integer): string;
 begin
   if not FilesExists(PathNotaFiscalExemplo) then
-    raise Exception.Create('Arquivo XML de nota fiscal n„o encontrado');
+    raise Exception.Create('Arquivo XML de nota fiscal n√£o encontrado');
 
   ACBrNFe1.NotasFiscais.Clear;
   ACBrNFe1.NotasFiscais.LoadFromFile(PathNotaFiscalExemplo);

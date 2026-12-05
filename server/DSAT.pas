@@ -24,13 +24,10 @@ type
     procedure PreencherDFe(APedido: TPedido);
     function Enviar: string;
 
-    function GerarPDF(numero, serie: integer): string;
-    function GerarXML(numero, serie: integer): string;
-    function GerarEscPOS(numero, serie: integer): string;
+    function GerarPDF(ANumero, ASerie: Integer): string;
+    function GerarXML(ANumero, ASerie: Integer): string;
+    function GerarEscPOS(ANumero, ASerie: Integer): string;
   end;
-
-var
-  DtmSAT: TDtmSAT;
 
 implementation
 
@@ -41,7 +38,7 @@ uses
 
 {$R *.dfm}
 
-{ TDataModule1 }
+{ TDtmSAT }
 
 function TDtmSAT.PathNotaFiscalExemplo: string;
 begin
@@ -123,9 +120,6 @@ end;
 procedure TDtmSAT.PreencherDFe(APedido: TPedido);
 var
   NumItem: Integer;
-  vOK: Boolean;
-  CodigoGTIN: String;
-  MsgErroGTIN: String;
   Item: TPedidoItem;
   ValorTotal: Double;
   OItem: TDetCollectionItem;
@@ -138,10 +132,10 @@ begin
   with ACBrSAT1.CFe do
   begin
     // dados do cliente
-    Dest.CNPJCPF := APedido.cpf;
+    Dest.CNPJCPF := APedido.CPF;
     Dest.xNome   := APedido.Nome;
 
-    // endereÁo de entrega
+    // endere√ßo de entrega
     Entrega.xLgr    := '';
     Entrega.nro     := '';
     Entrega.xCpl    := '';
@@ -156,66 +150,54 @@ begin
     begin
       NumItem := NumItem + 1;
 
-      with Det.New do
-      begin
-        nItem         := NumItem;
-        Prod.cProd    := Item.Id.ToString;
-        Prod.cEAN     := '';
-        Prod.xProd    := Item.Descricao;
-        prod.NCM      := '99';
-        Prod.CFOP     := '5102';
-        Prod.uCom     := 'UN';
-        Prod.indRegra := irArredondamento;
-        Prod.qCom     := Item.Quantidade;
-        Prod.vUnCom   := Item.Valor;
-        Prod.vDesc    := 0;
-        Prod.vOutro   := 0;
-        Prod.CEST     := '';
+      OItem := Det.New;
+      OItem.nItem         := NumItem;
+      OItem.Prod.cProd    := Item.Id.ToString;
+      OItem.Prod.cEAN     := '';
+      OItem.Prod.xProd    := Item.Descricao;
+      OItem.Prod.NCM      := '99';
+      OItem.Prod.CFOP     := '5102';
+      OItem.Prod.uCom     := 'UN';
+      OItem.Prod.indRegra := irArredondamento;
+      OItem.Prod.qCom     := Item.Quantidade;
+      OItem.Prod.vUnCom   := Item.Valor;
+      OItem.Prod.vDesc    := 0;
+      OItem.Prod.vOutro   := 0;
+      OItem.Prod.CEST     := '';
 
-        // adicionado somente para efeitos de exemplo na forma de pagamento
-        ValorTotal := ValorTotal + (Prod.qCom * Prod.vUnCom);
+      // totaliza o valor da venda para os pagamentos
+      ValorTotal := ValorTotal + (OItem.Prod.qCom * OItem.Prod.vUnCom);
 
-        // observaÁıes do produto
-        infAdProd := '';
+      // observa√ß√µes do produto
+      OItem.infAdProd := '';
 
-        // ICMS ********************************************************
-        Imposto.ICMS.orig  := TpcnOrigemMercadoria.oeNacional;
-        Imposto.ICMS.CSOSN := TpcnCSOSNIcms.csosn102;
+      // ICMS ********************************************************
+      OItem.Imposto.ICMS.orig  := TpcnOrigemMercadoria.oeNacional;
+      OItem.Imposto.ICMS.CSOSN := TpcnCSOSNIcms.csosn102;
 
-        // PIS *********************************************************
-        with Imposto.PIS do
-        begin
-          CST       := TpcnCstPis.pis49;
-          vBC       := 0;
-          pPIS      := 0;
-          //qBCProd   := 0;
-          //vAliqProd := 0;
-        end;
+      // PIS *********************************************************
+      OItem.Imposto.PIS.CST  := TpcnCstPis.pis49;
+      OItem.Imposto.PIS.vBC  := 0;
+      OItem.Imposto.PIS.pPIS := 0;
 
-        // COFINS ******************************************************
-        with Imposto.COFINS do
-        begin
-          CST       := TpcnCstCofins.cof49;
-          vBC       := 0;
-          pCOFINS   := 0;
-          //qBCProd   := 0;
-          //vAliqProd := 0;
-        end;
+      // COFINS ******************************************************
+      OItem.Imposto.COFINS.CST    := TpcnCstCofins.cof49;
+      OItem.Imposto.COFINS.vBC    := 0;
+      OItem.Imposto.COFINS.pCOFINS := 0;
 
-        // imposto aproximado
-        Imposto.vItem12741 := 0;
-      end;
+      // imposto aproximado
+      OItem.Imposto.vItem12741 := 0;
     end;
 
     Total.DescAcrEntr.vDescSubtot := 0;
     Total.vCFeLei12741 := 0;
 
-    //PAGAMENTOS apenas para NFC-e
+    // PAGAMENTOS
     with Pagto.New do
     begin
       vMP   := ValorTotal;
       cMP   := TpcnCodigoMP.mpDinheiro;
-      //cAdmC := ''; somente quando È cart„o
+      //cAdmC := ''; somente quando √© cart√£o
     end;
   end;
 end;
@@ -241,11 +223,13 @@ begin
   if ACBrSAT1.Resposta.codigoDeRetorno = 6000 then
   begin
     // gravar no banco o xml e status da venda
-    Result :=
-      '{ ' +
-      '  "numero:": ' + ACBrSAT1.CFe.ide.nCFe.ToString   + ',' +
-      '  "numerocaixa:": '  + ACBrSAT1.CFe.ide.numeroCaixa.ToString +
-      '} ' ;
+    Result := Format(
+      '{"numero": %d, "numerocaixa": %d}',
+      [
+        ACBrSAT1.CFe.ide.nCFe,
+        ACBrSAT1.CFe.ide.numeroCaixa
+      ]
+    );
 
     ACBrSAT1.CFe.SaveToFile(PathNotaFiscalExemplo);
   end
@@ -253,34 +237,34 @@ begin
     raise Exception.CreateFmt('%d - %s', [ACBrSAT1.Resposta.codigoDeRetorno, ACBrSAT1.Resposta.mensagemRetorno]);
 end;
 
-function TDtmSAT.GerarPDF(numero, serie: integer): string;
+function TDtmSAT.GerarPDF(ANumero, ASerie: Integer): string;
 var
   OldCfgDANFE: TACBrSATExtratoClass;
 begin
   OldCfgDANFE := ACBrSAT1.Extrato;
   try
-    Self.ConfigurarSAT;
+    ConfigurarSAT;
     ACBrSAT1.Extrato := ACBrSATExtratoFortes1;
 
     ACBrSAT1.CFe.Clear;
     ACBrSAT1.CFe.LoadFromFile(PathNotaFiscalExemplo);
-    //ACBrSAT1.CFe.SetXMLString('xml que vc gravou no banco apÛs emitiro o cfe');
+    //ACBrSAT1.CFe.SetXMLString('xml que vc gravou no banco ap√≥s emitiro o cfe');
     ACBrSAT1.Extrato.PathPDF := ExtractFilePath(ParamStr(0)) + 'PDF';
     ACBrSAT1.Extrato.Filtro  := TACBrSATExtratoFiltro.fiPDF;
     ACBrSAT1.ImprimirExtrato;
 
     Result := ACBrSAT1.Extrato.ArquivoPDF;
     if not FileExists(Result) then
-      raise Exception.Create('Arquivo PDF n„o encontrado no servidor!');
+      raise Exception.Create('Arquivo PDF n√£o encontrado no servidor!');
   finally
     ACBrSAT1.Extrato := OldCfgDANFE;
   end;
 end;
 
-function TDtmSAT.GerarXML(numero, serie: integer): string;
+function TDtmSAT.GerarXML(ANumero, ASerie: Integer): string;
 begin
   if not FilesExists(PathNotaFiscalExemplo) then
-    raise Exception.Create('Arquivo XML de nota fiscal n„o encontrado');
+    raise Exception.Create('Arquivo XML de nota fiscal n√£o encontrado');
 
   ACBrSAT1.CFe.Clear;
   ACBrSAT1.CFe.LoadFromFile(PathNotaFiscalExemplo);
@@ -288,21 +272,21 @@ begin
   Result := ACBrSAT1.CFe.AsXMLString;
 end;
 
-function TDtmSAT.GerarEscPOS(numero, serie: integer): string;
+function TDtmSAT.GerarEscPOS(ANumero, ASerie: Integer): string;
 var
   OldCfgDANFE: TACBrSATExtratoClass;
   PathTempImpressao: string;
 begin
   OldCfgDANFE := ACBrSAT1.Extrato;
   try
-    Self.ConfigurarSAT;
+    ConfigurarSAT;
     ACBrSAT1.Extrato := ACBrSATExtratoESCPOS1;
 
     PathTempImpressao     := ExtractFilePath(ParamStr(0)) + 'arquivoescpos.txt';
     ACBrPosPrinter1.Porta := PathTempImpressao;
 
     // Porta pode ser:
-    // \\192.168.1.1 - endereÁo ip da impressora
+    // \\192.168.1.1 - endere√ßo ip da impressora
     // \\nomecomputador\nomecompartilhamento - caminho do compartilhamento
     // COMx - Porta COM
     // LPTx - Porta LPT
@@ -316,11 +300,10 @@ begin
     if FileExists(PathTempImpressao) then
       Result := PathTempImpressao
     else
-      raise Exception.Create('Arquivo EscPOS n„o encontrado no servidor!');
+      raise Exception.Create('Arquivo EscPOS n√£o encontrado no servidor!');
   finally
     ACBrSAT1.Extrato := OldCfgDANFE;
   end;
 end;
 
 end.
-
