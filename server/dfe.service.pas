@@ -3,13 +3,8 @@ unit dfe.service;
 interface
 
 uses
-  System.SysUtils,
-  System.Classes,
-
-  FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Error,
-  FireDAC.UI.Intf, FireDAC.Phys.Intf, FireDAC.Stan.Def, FireDAC.Stan.Pool,
-  FireDAC.Stan.Async, FireDAC.Phys, Data.DB, FireDAC.Comp.Client,
-  FireDAC.Phys.FBDef, FireDAC.Phys.IBBase, FireDAC.Phys.FB;
+  Data.DB,
+  FireDAC.Comp.Client;
 
 type
   TDFService = class
@@ -23,7 +18,7 @@ type
     function GetClienteById(const AId: Integer): TDataSet;
     function GetProdutos: TDataSet;
     function GetProdutoWhere(const AWhere: string): TDataSet;
-    function GetProdutosPaginado(const AAtual, AQuantidade: integer): TFDQuery;
+    function GetProdutosPaginado(const AAtual, AQuantidade: Integer): TFDQuery;
     function GetProdutoById(const AId: Integer): TDataSet;
   end;
 
@@ -43,7 +38,7 @@ end;
 
 destructor TDFService.Destroy;
 begin
-  FDConexao.DisposeOf;
+  FDConexao.Free;
   inherited;
 end;
 
@@ -54,12 +49,28 @@ end;
 
 function TDFService.GetClienteById(const AId: Integer): TDataSet;
 begin
-  FDConexao.ExecSQL('select * from clientes where id=' + AId.ToString, Result);
+  // consulta parametrizada para evitar SQL Injection
+  Result := TFDQuery.Create(nil);
+  try
+    Result.Connection := FDConexao;
+    TFDQuery(Result).Open('select * from clientes where id = :id', [AId]);
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 function TDFService.GetProdutoById(const AId: Integer): TDataSet;
 begin
-  FDConexao.ExecSQL('select * from produtos where id=' + AId.ToString, Result);
+  // consulta parametrizada para evitar SQL Injection
+  Result := TFDQuery.Create(nil);
+  try
+    Result.Connection := FDConexao;
+    TFDQuery(Result).Open('select * from produtos where id = :id', [AId]);
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 function TDFService.GetProdutos: TDataSet;
@@ -68,20 +79,33 @@ begin
 end;
 
 function TDFService.GetProdutoWhere(const AWhere: string): TDataSet;
-var
-  StrWhere: string;
 begin
-  StrWhere := 'where descricao like ''%' + AWhere + '%''';
-  FDConexao.ExecSQL('select * from produtos ' + StrWhere, Result);
+  // consulta parametrizada para evitar SQL Injection
+  Result := TFDQuery.Create(nil);
+  try
+    Result.Connection := FDConexao;
+    TFDQuery(Result).Open(
+      'select * from produtos where descricao like :descricao',
+      ['%' + AWhere + '%']
+    );
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
-function TDFService.GetProdutosPaginado(const AAtual, AQuantidade: integer): TFDQuery;
+function TDFService.GetProdutosPaginado(const AAtual, AQuantidade: Integer): TFDQuery;
 begin
   Result := TFDQuery.Create(nil);
-  Result.Connection := FDConexao;
-  Result.FetchOptions.RecsSkip := AAtual;
-  Result.FetchOptions.RecsMax  := AQuantidade;
-  Result.Open('select * from produtos');
+  try
+    Result.Connection            := FDConexao;
+    Result.FetchOptions.RecsSkip := AAtual;
+    Result.FetchOptions.RecsMax  := AQuantidade;
+    Result.Open('select * from produtos');
+  except
+    Result.Free;
+    raise;
+  end;
 end;
 
 end.

@@ -12,12 +12,9 @@ type
   [MVCPath('/api')]
   TPedidoController = class(TBaseController)
   private
-    procedure GetNFCePDF(ANumero: integer; ASerie: integer); overload;
-    procedure GetNFCeXML(ANumero: integer; ASerie: integer); overload;
-    procedure GetNFCeEscPOS(ANumero: integer; ASerie: integer); overload;
-  protected
-    procedure OnBeforeAction(Context: TWebContext; const AActionName: string; var Handled: Boolean); override;
-    procedure OnAfterAction(Context: TWebContext; const AActionName: string); override;
+    procedure GetNFCePDF(ANumero: Integer; ASerie: Integer);
+    procedure GetNFCeXML(ANumero: Integer; ASerie: Integer);
+    procedure GetNFCeEscPOS(ANumero: Integer; ASerie: Integer);
   public
     [MVCPath]
     [MVCHTTPMethod([httpGET])]
@@ -33,7 +30,7 @@ type
 
     [MVCPath('/produtos/($AAtual)/($AQuantidade)')]
     [MVCHTTPMethod([httpGET])]
-    procedure GetProdutosPaginado(AAtual, AQuantidade: integer);
+    procedure GetProdutosPaginado(AAtual, AQuantidade: Integer);
 
     [MVCPath('/clientes')]
     [MVCHTTPMethod([httpGET])]
@@ -53,30 +50,22 @@ type
 
     [MVCPath('/pedido/($ANumero)/($ASerie)/($ATipo)')]
     [MVCHTTPMethod([httpGET])]
-    procedure GetDFe(ANumero: integer; ASerie: integer; ATipo: string);
+    procedure GetDFe(ANumero: Integer; ASerie: Integer; ATipo: string);
   end;
-
 
 implementation
 
 uses
   Data.DB,
-
-  ACBrValidador,
-
   FireDAC.Comp.Client,
-
-  System.NetEncoding,
   System.SysUtils,
-  System.StrUtils,
 
   UDatamoduleInterface,
-  MVCFramework.Logger,
   UPedidoClass,
 
   dfe.service;
 
-{ TNFCeController }
+{ TPedidoController }
 
 procedure TPedidoController.Index;
 begin
@@ -87,27 +76,19 @@ begin
   );
 end;
 
-procedure TPedidoController.OnAfterAction(Context: TWebContext; const AActionName: string);
-begin
-  inherited;
-
-end;
-
-procedure TPedidoController.OnBeforeAction(Context: TWebContext; const AActionName: string; var Handled: Boolean);
-begin
-  inherited;
-
-end;
-
 procedure TPedidoController.GetClientes;
 var
   TmpDataset: TDataSet;
 begin
   TmpDataset := Service.GetClientes;
-  if TmpDataset.IsEmpty then
-    Render(HTTP_STATUS.NotFound, 'N„o existe nenhum cliente cadastrado na base de dados')
-  else
-    Render(TmpDataset);
+  try
+    if TmpDataset.IsEmpty then
+      Render(HTTP_STATUS.NotFound, 'N√£o existe nenhum cliente cadastrado na base de dados')
+    else
+      Render(TmpDataset);
+  finally
+    TmpDataset.Free;
+  end;
 end;
 
 procedure TPedidoController.GetCliente(Aid: Integer);
@@ -115,10 +96,14 @@ var
   TmpDataset: TDataSet;
 begin
   TmpDataset := Service.GetClienteById(Aid);
-  if TmpDataset.IsEmpty then
-    Render(HTTP_STATUS.NotFound, Format('N„o existe cliente cadastrado com o cÛdigo "%d" na base de dados', [AId]))
-  else
-    Render(TmpDataset);
+  try
+    if TmpDataset.IsEmpty then
+      Render(HTTP_STATUS.NotFound, Format('N√£o existe cliente cadastrado com o c√≥digo "%d" na base de dados', [AId]))
+    else
+      Render(TmpDataset);
+  finally
+    TmpDataset.Free;
+  end;
 end;
 
 procedure TPedidoController.GetProdutos;
@@ -132,21 +117,29 @@ begin
   else
     TmpDataset := Service.GetProdutos;
 
-  if TmpDataset.IsEmpty then
-    Render(HTTP_STATUS.NotFound, 'N„o existe nenhum produto cadastrado na base de dados')
-  else
-    Render(TmpDataset);
+  try
+    if TmpDataset.IsEmpty then
+      Render(HTTP_STATUS.NotFound, 'N√£o existe nenhum produto cadastrado na base de dados')
+    else
+      Render(TmpDataset);
+  finally
+    TmpDataset.Free;
+  end;
 end;
 
-procedure TPedidoController.GetProdutosPaginado(AAtual, AQuantidade: integer);
+procedure TPedidoController.GetProdutosPaginado(AAtual, AQuantidade: Integer);
 var
   TmpDataset: TFDQuery;
 begin
   TmpDataset := Service.GetProdutosPaginado(AAtual, AQuantidade);
-  if TmpDataset.IsEmpty then
-    Render(HTTP_STATUS.NotFound, 'N„o existe nenhum produto cadastrado na base de dados')
-  else
-    Render(TmpDataset);
+  try
+    if TmpDataset.IsEmpty then
+      Render(HTTP_STATUS.NotFound, 'N√£o existe nenhum produto cadastrado na base de dados')
+    else
+      Render(TmpDataset);
+  finally
+    TmpDataset.Free;
+  end;
 end;
 
 procedure TPedidoController.GetProduto(AId: Integer);
@@ -154,33 +147,37 @@ var
   TmpDataset: TDataSet;
 begin
   TmpDataset := Service.GetProdutoById(AId);
-  if TmpDataset.IsEmpty then
-    Render(HTTP_STATUS.NotFound, Format('N„o existe produto cadastrado com o cÛdigo "%d" na base de dados', [AId]))
-  else
-    Render(TmpDataset);
+  try
+    if TmpDataset.IsEmpty then
+      Render(HTTP_STATUS.NotFound, Format('N√£o existe produto cadastrado com o c√≥digo "%d" na base de dados', [AId]))
+    else
+      Render(TmpDataset);
+  finally
+    TmpDataset.Free;
+  end;
 end;
 
-procedure TPedidoController.GetDFe(ANumero, ASerie: integer; ATipo: string);
+procedure TPedidoController.GetDFe(ANumero, ASerie: Integer; ATipo: string);
 begin
   if ATipo.ToUpper = 'XML' then
-    Self.GetNFCeXML(Anumero, ASerie)
+    GetNFCeXML(ANumero, ASerie)
   else
   if ATipo.ToUpper = 'PDF' then
-    Self.GetNFCePDF(Anumero, ASerie)
+    GetNFCePDF(ANumero, ASerie)
   else
   if ATipo.ToUpper = 'ESCPOS' then
-    Self.GetNFCeEscPOS(Anumero, ASerie)
+    GetNFCeEscPOS(ANumero, ASerie)
   else
-    raise Exception.Create('tipo de saida desconhecida');
+    raise Exception.CreateFmt('Tipo de sa√≠da desconhecido: "%s" (valores v√°lidos: XML, PDF, ESCPOS)', [ATipo]);
 end;
 
-procedure TPedidoController.GetNFCeXML(ANumero, ASerie: integer);
+procedure TPedidoController.GetNFCeXML(ANumero, ASerie: Integer);
 begin
   ContentType := TMVCMediaType.APPLICATION_XML;
   Render(Datamodule.GerarXML(ANumero, ASerie));
 end;
 
-procedure TPedidoController.GetNFCePDF(ANumero, ASerie: integer);
+procedure TPedidoController.GetNFCePDF(ANumero, ASerie: Integer);
 var
   PathPDF: string;
   StreamPDF: TMemoryStream;
@@ -193,16 +190,12 @@ begin
   try
     StreamPDF.LoadFromFile(PathPDF);
     Render(StreamPDF);
-  except
-    on E: Exception do
-    begin
-      if Assigned(StreamPDF) then
-        StreamPDF.DisposeOf;
-    end;
+  finally
+    StreamPDF.Free;
   end;
 end;
 
-procedure TPedidoController.GetNFCeEscPOS(ANumero, ASerie: integer);
+procedure TPedidoController.GetNFCeEscPOS(ANumero, ASerie: Integer);
 var
   PathArqEscPOS: string;
   StreamArqEscPOS: TMemoryStream;
@@ -215,12 +208,8 @@ begin
   try
     StreamArqEscPOS.LoadFromFile(PathArqEscPOS);
     Render(StreamArqEscPOS);
-  except
-    on E: Exception do
-    begin
-      if Assigned(StreamArqEscPOS) then
-        StreamArqEscPOS.Free;
-    end;
+  finally
+    StreamArqEscPOS.Free;
   end;
 end;
 
@@ -240,13 +229,11 @@ begin
 
       Render(StrRetorno);
     finally
-      oPedido.DisposeOf;
+      oPedido.Free;
     end;
   except
     on E: Exception do
-    begin
       Render(HTTP_STATUS.InternalServerError, E.Message);
-    end;
   end;
 end;
 
@@ -257,23 +244,25 @@ var
   oPedidoItem: TPedidoItem;
 begin
   oPedido := TPedido.Create;
+  try
+    oPedido.CPF  := '';
+    oPedido.Nome := '';
 
-  oPedido.cpf  := '';
-  oPedido.Nome := '';
+    for I := 1 to 5 do
+    begin
+      oPedidoItem := TPedidoItem.Create;
+      oPedidoItem.Id         := I;
+      oPedidoItem.Descricao  := 'Descricao teste ' + I.ToString;
+      oPedidoItem.Valor      := I * 10;
+      oPedidoItem.Quantidade := I;
 
-  for I := 1 to 5 do
-  begin
-    oPedidoItem := TPedidoItem.Create;
-    oPedidoItem.Id         := I;
-    oPedidoItem.Descricao  := 'Descricao teste ' + I.ToString;
-    oPedidoItem.Valor      := I * 10;
-    oPedidoItem.Quantidade := I;
+      oPedido.Itens.Add(oPedidoItem);
+    end;
 
-    oPedido.Itens.Add(oPedidoItem);
+    Render(oPedido);
+  finally
+    oPedido.Free;
   end;
-
-  Render(oPedido);
 end;
-
 
 end.

@@ -6,7 +6,6 @@ uses
   System.SysUtils,
   System.Classes,
   Web.HTTPApp,
-  FireDAC.DApt,
 
   AuthHandlerU,
 
@@ -31,7 +30,6 @@ implementation
 
 uses
   UPedidoController,
-  System.IOUtils,
 
   MVCFramework.Commons,
   MVCFramework.Middleware.Compression,
@@ -65,4 +63,3 @@ begin
 end;
 
 end.
-

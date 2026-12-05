@@ -18,8 +18,8 @@ type
     procedure OnBeforeAction(Context: TWebContext; const AActionName: string; var Handled: Boolean); override;
     procedure OnAfterAction(Context: TWebContext; const AActionName: string); override;
 
-    property Service: TDFService read FService write FService;
-    property Datamodule: IDatamodule read FDatamodule write FDatamodule;
+    property Service: TDFService read FService;
+    property Datamodule: IDatamodule read FDatamodule;
   end;
 
 implementation
@@ -34,6 +34,8 @@ procedure TBaseController.OnBeforeAction(Context: TWebContext;
 begin
   FService := TDFService.Create;
 
+  // o tipo de aplicação é lido do config.ini;
+  // MFe ainda reaproveita o datamodule do SAT neste exemplo do curso
   case ConfigServer.Tipo of
     tpNFCe : FDatamodule := TDtmNFCe.Create(nil);
     tpSAT  : FDatamodule := TDtmSAT.Create(nil);
@@ -46,7 +48,7 @@ end;
 procedure TBaseController.OnAfterAction(Context: TWebContext;
   const AActionName: string);
 begin
-  FService.DisposeOf;
+  FService.Free;
   FDatamodule := nil;
   inherited;
 end;
